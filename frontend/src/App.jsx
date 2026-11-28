@@ -1,4 +1,3 @@
-
 import React, { useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import useThemeStore from './stores/themeStore'
@@ -29,6 +28,8 @@ import StudentClassDetailPage from './pages/StudentClassDetailPage'
 import StudentNotificationsPage from './pages/StudentNotificationsPage'
 import TermsPage from './pages/TermsPage'
 import TermsGate from './components/TermsGate'
+import ResearchNoticeGate from './components/ResearchNoticeGate'
+import ResearchOptOutDialog from './components/ResearchOptOutDialog'
 import { isTokenExpired } from './lib/jwt.js'
 
 function App() {
@@ -71,16 +72,15 @@ function App() {
     <BrowserRouter basename="/spandan">
       <HelpModal />
       <Tour />
-      {/* Blocking accept-terms screen for signed-in accounts that have not accepted the current terms. */}
       <TermsGate />
-
+      <ResearchNoticeGate />
+      <ResearchOptOutDialog />
       <Routes>
         <Route path="/" element={<AuthPage />} />
         <Route path="/auth/callback" element={<AuthCallback />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/terms" element={<TermsPage />} />
 
-        {/* Teacher routes */}
         <Route
           path="/teacher"
           element={
@@ -153,11 +153,9 @@ function App() {
             </ProtectedRoute>
           }
         />
-        {/* Old sidebar Manual pages are gone (help lives in the ⓘ popup); keep bookmarks working. */}
         <Route path="/teacher/help" element={<Navigate to="/teacher" replace />} />
         <Route path="/student/help" element={<Navigate to="/student" replace />} />
 
-        {/* Admin-only: teacher approval. Guarded to teachers here and isAdmin inside the page + API. */}
         <Route
           path="/admin"
           element={
@@ -167,7 +165,6 @@ function App() {
           }
         />
 
-        {/* Student routes */}
         <Route
           path="/student"
           element={
