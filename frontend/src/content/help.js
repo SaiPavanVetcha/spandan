@@ -217,7 +217,7 @@ export const HELP_SECTIONS = [
       'The People tab tracks your roster across five categories: Active students, Invited (awaiting acceptance), Pending Re-join, Declined, and students Not Found on the last CSV upload.',
       'Manual invite: enter a student\'s name and email anytime while the class is active to send an instant invitation.',
       'Bulk CSV invite: download the CSV template, add student names and emails, and upload it. The summary reports invited students, existing members, invalid rows, and students without a Spandan account yet (not found).',
-      'Invited students must click Accept under Notifications in their account before becoming active members.',
+      'Invited students must click Accept under Help (ⓘ) → Class invitations in their account before becoming active members.',
       'Pending re-join: if a removed or declined student enters the class code again, their request appears here for teacher approval or rejection.',
       'Removing a student is soft (attendance and poll history are preserved). In archived classes, the roster becomes read-only and invitations are paused.',
     ],
@@ -256,7 +256,7 @@ export const HELP_SECTIONS = [
     id: 's-getting-started', role: S, icon: Rocket, title: 'Getting started',
     routes: [],
     body: [
-      'Spandan is where your teacher\'s live poll questions appear. Join one-off sessions with a room code, or join ongoing class series under Classes and accept invitations in Notifications.',
+      'Spandan is where your teacher\'s live poll questions appear. Join one-off sessions with a room code, or join ongoing class series under Classes and accept invitations in Help (ⓘ) → Class invitations.',
       'Create an account with the Learn role (active immediately) or sign in with Google. Use the Dark / Light button top-right to switch theme.',
       'Help is always one click away: the ⓘ button in the header opens this guide on the section for the page you are on, with search. Press ? to open it too. Every page has a short guided tour that runs on your first visit; replay it with "Take this page\'s tour" at the top of this popup.',
     ],
@@ -266,7 +266,7 @@ export const HELP_SECTIONS = [
     routes: [/^\/student\/?$/],
     body: [
       'The Quick Join box on your dashboard takes a room code and drops you straight into the session.',
-      'Sidebar: Dashboard (home), Classes (your enrolled class series), Join Room (one-off rooms), Room History (your past sessions and personal results). Notifications live in the header bell next to Help.',
+      'Sidebar: Dashboard (home), Classes (your enrolled class series), Join Room (one-off rooms), Room History (your past sessions and personal results). Class invitations live in Help (ⓘ) → Class invitations.',
     ],
   },
   {
@@ -338,7 +338,7 @@ export const HELP_SECTIONS = [
     routes: [/^\/student\/classes\/?$/],
     body: [
       'Sidebar → Classes lists every recurring class series you belong to, with instructor name, active sessions, and status.',
-      'Join a class by entering the six-character class code from your teacher, or by accepting an invitation under Notifications.',
+      'Join a class by entering the six-character class code from your teacher, or by accepting an invitation under Help (ⓘ) → Class invitations.',
       'Click any class card to open the class and view live sessions, past session history, and your personal performance across the series.',
     ],
   },
@@ -346,10 +346,10 @@ export const HELP_SECTIONS = [
     id: 's-class-invites', role: S, icon: Bell, title: 'Class invitations (Notifications)',
     routes: [/^\/student\/notifications\/?$/],
     body: [
-      'When a teacher invites you to join their class by email, an invitation appears on your Notifications page.',
-      'Review the class name and instructor, then click Accept to join the class immediately, or Decline.',
+      'When a teacher invites you to join their class by email, your invitation appears right here under Class invitations.',
+      'Review the class name and instructor, then click Accept to join the class immediately, or Decline without leaving Help.',
       'If your teacher tried to invite you via CSV and said you were "not found", ensure your Spandan account is registered with the exact email address they used.',
-      'The header bell icon next to Help shows unread invitations and updates in real time.',
+      'The red dot on the ⓘ button and badge in this menu show unread invitations and updates in real time.',
     ],
   },
   {

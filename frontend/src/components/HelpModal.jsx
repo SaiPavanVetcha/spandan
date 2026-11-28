@@ -4,6 +4,8 @@ import useHelpStore from '../stores/helpStore'
 import useAuthStore from '../stores/authStore'
 import useTourStore from '../stores/tourStore'
 import useIsMobile from '../hooks/useIsMobile'
+import useUnreadNotifications from '../hooks/useUnreadNotifications'
+import HelpInvitationsPanel from './HelpInvitationsPanel'
 import { Compass, X } from 'lucide-react'
 import { renderIcon, Ico } from './icons'
 import { sectionsForRole, sectionForPath, searchSections } from '../content/help'
@@ -25,6 +27,7 @@ export default function HelpModal() {
   const { pathname } = useLocation()
   const isMobile = useIsMobile()
   const role = isAuthenticated && user?.role ? user.role : 'guest'   // signed out (landing page) → guest guide
+  const { unreadCount, setUnreadCount } = useUnreadNotifications(role)
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState(null)
 
@@ -55,6 +58,9 @@ export default function HelpModal() {
 
   const navBtn = (s) => {
     const active = current?.id === s.id
+    const isInviteSection = s.id === 's-class-invites'
+    const showBadge = isInviteSection && role === 'student' && unreadCount > 0
+
     return (
       <button
         key={s.id} onClick={() => setSelected(s.id)} aria-current={active ? 'true' : undefined}
@@ -62,11 +68,31 @@ export default function HelpModal() {
           display: 'flex', alignItems: 'center', gap: '10px', width: isMobile ? 'auto' : '100%', textAlign: 'left',
           padding: isMobile ? '8px 12px' : '10px 12px', borderRadius: '8px', border: '1px solid ' + (active ? 'var(--accent)' : 'transparent'),
           background: active ? 'color-mix(in srgb, var(--accent) 12%, transparent)' : 'transparent', color: 'var(--text-primary)',
-          fontSize: '14px', fontWeight: active ? 700 : 500, cursor: 'pointer', whiteSpace: isMobile ? 'nowrap' : 'normal', flexShrink: 0
+          fontSize: '14px', fontWeight: active ? 700 : 500, cursor: 'pointer', whiteSpace: isMobile ? 'nowrap' : 'normal', flexShrink: 0,
+          justifyContent: 'space-between'
         }}
       >
-        <span aria-hidden="true" style={{ display: 'inline-flex', flexShrink: 0, color: active ? 'var(--accent)' : 'var(--text-secondary)' }}>{renderIcon(s.icon, 17)}</span>
-        <span>{s.title}</span>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+          <span aria-hidden="true" style={{ display: 'inline-flex', flexShrink: 0, color: active ? 'var(--accent)' : 'var(--text-secondary)' }}>{renderIcon(s.icon, 17)}</span>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.title}</span>
+        </span>
+        {showBadge && (
+          <span
+            data-testid="help-invite-badge"
+            style={{
+              padding: '1px 7px',
+              borderRadius: 999,
+              fontSize: '11px',
+              fontWeight: 750,
+              background: '#ef4444',
+              color: '#fff',
+              lineHeight: 1.4,
+              flexShrink: 0
+            }}
+          >
+            {unreadCount}
+          </span>
+        )}
       </button>
     )
   }
@@ -114,9 +140,13 @@ export default function HelpModal() {
                 <h3 style={{ margin: '0 0 14px', fontSize: '20px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '10px' }}>
                   <span aria-hidden="true" style={{ display: 'inline-flex', color: 'var(--accent)' }}>{renderIcon(current.icon, 22)}</span>{current.title}
                 </h3>
-                {current.ordered
-                  ? <ol style={{ margin: 0, paddingLeft: '26px', fontSize: '15px', lineHeight: 1.6 }}>{current.body.map((line, i) => <li key={i} style={{ marginBottom: '10px' }}>{line}</li>)}</ol>
-                  : <ul style={{ margin: 0, paddingLeft: '22px', fontSize: '15px', lineHeight: 1.6 }}>{current.body.map((line, i) => <li key={i} style={{ marginBottom: '10px' }}>{line}</li>)}</ul>}
+                {current.id === 's-class-invites' && role === 'student' ? (
+                  <HelpInvitationsPanel isMobile={isMobile} onCountChange={setUnreadCount} />
+                ) : current.ordered ? (
+                  <ol style={{ margin: 0, paddingLeft: '26px', fontSize: '15px', lineHeight: 1.6 }}>{current.body.map((line, i) => <li key={i} style={{ marginBottom: '10px' }}>{line}</li>)}</ol>
+                ) : (
+                  <ul style={{ margin: 0, paddingLeft: '22px', fontSize: '15px', lineHeight: 1.6 }}>{current.body.map((line, i) => <li key={i} style={{ marginBottom: '10px' }}>{line}</li>)}</ul>
+                )}
               </>
             )}
           </article>
