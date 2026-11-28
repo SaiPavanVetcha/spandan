@@ -266,7 +266,7 @@ export const HELP_SECTIONS = [
     routes: [/^\/student\/?$/],
     body: [
       'The Quick Join box on your dashboard takes a room code and drops you straight into the session.',
-      'Sidebar: Dashboard (home), Classes (your enrolled class series), Notifications (invitations and updates), Join Room (one-off rooms), Room History (your past sessions and personal results).',
+      'Sidebar: Dashboard (home), Classes (your enrolled class series), Join Room (one-off rooms), Room History (your past sessions and personal results). Notifications live in the header bell next to Help.',
     ],
   },
   {
@@ -349,7 +349,7 @@ export const HELP_SECTIONS = [
       'When a teacher invites you to join their class by email, an invitation appears on your Notifications page.',
       'Review the class name and instructor, then click Accept to join the class immediately, or Decline.',
       'If your teacher tried to invite you via CSV and said you were "not found", ensure your Spandan account is registered with the exact email address they used.',
-      'The bell icon and sidebar badge show unread invitations and updates in real time.',
+      'The header bell icon next to Help shows unread invitations and updates in real time.',
     ],
   },
   {

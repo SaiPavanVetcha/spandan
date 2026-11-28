@@ -116,8 +116,9 @@ export const TOURS = {
   's-dashboard': {
     role: 'student', path: /^\/student\/?$/,
     steps: [
-      { target: 'sidebar', title: 'Your menu', body: 'Dashboard, Join Room and Room History live here. On a phone, open it with the ☰ button.' },
+      { target: 'sidebar', title: 'Your menu', body: 'Dashboard, Classes, Join Room and Room History live here. On a phone, open it with the ☰ button.' },
       { target: 'quick-join', title: 'Join a session', body: 'Type the six-letter code your teacher shared and press Join Room — you land straight in the live session.' },
+      { target: 'notifications-bell', title: 'Notifications', body: 'Class invitations from your teachers arrive here. The badge shows unread invites in real time.' },
       { target: 'help-button', title: 'Help is one click away', body: 'The ⓘ button opens the guide for the page you are on, with search, and lets you replay any page\'s tour. Press ? to open it anywhere.' },
     ],
   },
