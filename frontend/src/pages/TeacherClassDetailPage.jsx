@@ -495,22 +495,79 @@ export default function TeacherClassDetailPage() {
   const pendingMembers = membersData.pending || []
   const declinedMembers = membersData.declined || []
   const removedMembers = membersData.removed || []
-  const allRoster = [
-    ...activeMembers,
-    ...invitedMembers,
-    ...pendingMembers,
-    ...declinedMembers,
-    ...removedMembers
+  const waitingToAcceptInvites = invitedMembers.filter(m => m.isSignedUp || m.studentId)
+  const notSignedUpInvites = invitedMembers.filter(m => !m.isSignedUp && !m.studentId)
+  const removedOrDeclined = [...removedMembers, ...declinedMembers]
+  const allRosterCount = activeMembers.length + pendingMembers.length + waitingToAcceptInvites.length + notSignedUpInvites.length + removedOrDeclined.length
+
+  const formatRosterDate = (date) => {
+    if (!date) return '—'
+    try {
+      return new Date(date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+    } catch {
+      return '—'
+    }
+  }
+
+  const normalizedActive = activeMembers.map(m => ({
+    ...m,
+    rosterType: 'active',
+    statusLabel: 'Active',
+    statusTone: '#10b981'
+  }))
+
+  const normalizedPending = pendingMembers.map(m => ({
+    ...m,
+    rosterType: 'pending',
+    statusLabel: 'Pending',
+    statusTone: '#f59e0b'
+  }))
+
+  const normalizedWaiting = waitingToAcceptInvites.map(m => ({
+    ...m,
+    rosterType: 'waiting',
+    statusLabel: 'Waiting to accept',
+    statusTone: 'var(--accent)'
+  }))
+
+  const normalizedNotSignedUp = notSignedUpInvites.map(m => ({
+    ...m,
+    rosterType: 'not_signed_up',
+    statusLabel: 'Not signed up yet',
+    statusTone: '#64748b'
+  }))
+
+  const normalizedRemoved = removedOrDeclined.map(m => ({
+    ...m,
+    rosterType: 'removed',
+    statusLabel: 'Removed',
+    statusTone: '#64748b'
+  }))
+
+  const combinedRoster = [
+    ...normalizedActive,
+    ...normalizedPending,
+    ...normalizedWaiting,
+    ...normalizedNotSignedUp,
+    ...normalizedRemoved
   ]
-  const filteredRoster = peopleFilter === 'active'
-    ? activeMembers
-    : peopleFilter === 'invited'
-      ? invitedMembers
-      : peopleFilter === 'pending'
-        ? pendingMembers
-        : peopleFilter === 'removed'
-          ? [...removedMembers, ...declinedMembers]
-          : allRoster
+
+  const displayedRoster = (
+    peopleFilter === 'active' ? normalizedActive
+    : peopleFilter === 'invited' ? [...normalizedWaiting, ...normalizedNotSignedUp]
+    : peopleFilter === 'pending' ? normalizedPending
+    : peopleFilter === 'removed' ? normalizedRemoved
+    : combinedRoster
+  ).slice().sort((a, b) => (a.name || a.email || '').localeCompare(b.name || b.email || '', undefined, { sensitivity: 'base' }))
+
+  const filterChips = [
+    { id: 'all', label: `All (${allRosterCount})` },
+    { id: 'active', label: `Active (${activeMembers.length})` },
+    { id: 'invited', label: `Invited (${invitedMembers.length})` },
+    { id: 'pending', label: `Pending (${pendingMembers.length})` },
+    { id: 'removed', label: `Removed (${removedOrDeclined.length})` }
+  ]
+  const allRoster = combinedRoster
   const visibleStudents = showAllStudents ? activeMembers : activeMembers.slice(0, INITIAL_STUDENT_COUNT)
 
   return (
@@ -561,37 +618,6 @@ export default function TeacherClassDetailPage() {
             >
               <ArrowLeft size={14} /> Classes
             </button>
-            {isArchived ? (
-              <span data-tour="archive-class">
-                <button
-                  type="button"
-                  data-tour="restore-class"
-                  onClick={handleRestoreClass}
-                  disabled={isArchiving}
-                  style={primaryButton(isArchiving, { display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 })}
-                >
-                  <ArchiveRestore size={14} /> {isArchiving ? 'Restoring...' : 'Restore class'}
-                </button>
-              </span>
-            ) : (
-              <button
-                type="button"
-                data-tour="archive-class"
-                onClick={() => setShowArchiveModal(true)}
-                disabled={hasActiveSession || isArchiving}
-                title={hasActiveSession ? 'End active session before archiving' : 'Archive this class series'}
-                style={ghostButton({
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  fontSize: 13,
-                  color: 'var(--text-secondary)',
-                  borderColor: '#94a3b8'
-                })}
-              >
-                <Archive size={14} /> Archive class
-              </button>
-            )}
           </div>
         </PageHeader>
 
@@ -785,7 +811,7 @@ export default function TeacherClassDetailPage() {
 
           {activeTab === 'sessions' && (
             <>
-              {/* 2. Start New Session Guard & Actions */}
+              {/* 1. Start New Session Guard & Actions */}
               <SectionLabel>Live Session Control</SectionLabel>
 
           <div data-tour="start-session" style={{ ...cardStyle(isMobile), marginBottom: 28 }}>
@@ -1137,6 +1163,92 @@ export default function TeacherClassDetailPage() {
             )}
           </div>
 
+          {/* 3. Class Lifecycle Strip (Bottom of Sessions tab) */}
+          <div
+            data-tour="archive-class"
+            style={{
+              ...cardStyle(isMobile),
+              padding: '14px 20px',
+              marginTop: 8,
+              marginBottom: 20,
+              display: 'flex',
+              flexDirection: isMobile ? 'column' : 'row',
+              alignItems: isMobile ? 'flex-start' : 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              background: 'var(--bg-card)',
+              borderColor: 'var(--border-color)'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  width: 32,
+                  height: 32,
+                  borderRadius: 8,
+                  background: isArchived
+                    ? 'color-mix(in srgb, var(--badge-archived-color, #475569) 14%, transparent)'
+                    : 'color-mix(in srgb, #10b981 12%, transparent)',
+                  color: isArchived ? 'var(--badge-archived-color, #475569)' : '#10b981'
+                }}
+              >
+                {isArchived ? <Archive size={16} /> : <CircleDot size={16} />}
+              </span>
+              <div>
+                <div style={{ fontSize: 13.5, fontWeight: 650, color: 'var(--text-primary)' }}>
+                  {isArchived ? 'Archived' : 'This class is active.'}
+                </div>
+                <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                  {isArchived
+                    ? 'Past sessions and history are preserved. Restore to start new sessions.'
+                    : 'Archiving stops new sessions. History stays.'}
+                </div>
+              </div>
+            </div>
+
+            <div>
+              {isArchived ? (
+                <button
+                  type="button"
+                  data-tour="restore-class"
+                  onClick={handleRestoreClass}
+                  disabled={isArchiving}
+                  style={ghostButton({
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontSize: 13,
+                    padding: '7px 14px',
+                    color: 'var(--accent)'
+                  })}
+                >
+                  <ArchiveRestore size={14} /> {isArchiving ? 'Restoring...' : 'Restore class'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowArchiveModal(true)}
+                  disabled={hasActiveSession || isArchiving}
+                  title={hasActiveSession ? 'End active session before archiving' : 'Archive this class series'}
+                  style={ghostButton({
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontSize: 13,
+                    padding: '7px 14px',
+                    color: '#f87171',
+                    borderColor: 'color-mix(in srgb, #ef4444 30%, var(--border-color))'
+                  })}
+                >
+                  <Archive size={14} /> Archive class
+                </button>
+              )}
+            </div>
+          </div>
+
           </>
           )}
 
@@ -1144,7 +1256,7 @@ export default function TeacherClassDetailPage() {
             <>
               {/* 1. Summary Tiles */}
               <SectionLabel>Roster & Invites Overview</SectionLabel>
-              <TileGrid isMobile={isMobile} cols={isMobile ? 2 : 5} tour="class-people-stats">
+              <TileGrid isMobile={isMobile} cols={isMobile ? 2 : 4} tour="class-people-stats">
                 <StatTile
                   icon={Users}
                   label="Active Members"
@@ -1155,34 +1267,26 @@ export default function TeacherClassDetailPage() {
                 />
                 <StatTile
                   icon={Send}
-                  label="Invited"
-                  value={invitedMembers.length}
-                  sub="Waiting on student"
-                  tint="#0ea5e9"
+                  label="Waiting to Accept"
+                  value={invitedMembers.filter(m => m.isSignedUp || m.studentId).length}
+                  sub="Student registered"
+                  tint="var(--accent)"
+                  isMobile={isMobile}
+                />
+                <StatTile
+                  icon={Mail}
+                  label="Not Signed Up"
+                  value={invitedMembers.filter(m => !m.isSignedUp && !m.studentId).length}
+                  sub="No account yet"
+                  tint="#64748b"
                   isMobile={isMobile}
                 />
                 <StatTile
                   icon={CircleAlert}
-                  label="Pending Approval"
+                  label="Pending Re-Join"
                   value={pendingMembers.length}
-                  sub="Requires your approval"
+                  sub="Requires approval"
                   tint="#f59e0b"
-                  isMobile={isMobile}
-                />
-                <StatTile
-                  icon={UserX}
-                  label="Declined"
-                  value={declinedMembers.length}
-                  sub="Declined invites"
-                  tint="#64748b"
-                  isMobile={isMobile}
-                />
-                <StatTile
-                  icon={AlertTriangle}
-                  label="Last Import: Not Found"
-                  value={lastImportResult?.counts?.not_found || 0}
-                  sub="No Spandan account"
-                  tint="#64748b"
                   isMobile={isMobile}
                 />
               </TileGrid>
@@ -1406,122 +1510,7 @@ export default function TeacherClassDetailPage() {
                 </div>
               )}
 
-              {/* 3. Pending Requests Section (approval required on re-join) */}
-              {pendingMembers.length > 0 && (
-                <div style={{
-                  ...cardStyle(isMobile),
-                  border: '1px solid color-mix(in srgb, #f59e0b 35%, var(--border-color))',
-                  background: 'color-mix(in srgb, #f59e0b 6%, var(--bg-card))',
-                  marginBottom: 24
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-                    <CircleAlert size={18} color="#f59e0b" />
-                    <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--text-primary)' }}>
-                      Pending Join Requests ({pendingMembers.length})
-                    </h3>
-                    <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                      Join requests — approve to add to active roster
-                    </span>
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    {pendingMembers.map((req) => {
-                      const isFromRemoval = req.previousStatus === 'removed' || (!req.previousStatus && req.removedAt)
-                      const isFromDecline = req.previousStatus === 'declined' || req.previousStatus === 'invited'
-                      const reasonText = isFromRemoval
-                        ? 'Previously removed; requested to join with class code'
-                        : isFromDecline
-                          ? 'Previously declined or did not accept invite; requested to join with class code'
-                          : 'Requested to join with class code'
-
-                      return (
-                        <div
-                          key={req._id}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            padding: '10px 14px',
-                            borderRadius: 12,
-                            background: 'var(--bg-card)',
-                            border: '1px solid var(--border-color)'
-                          }}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                            <div style={{
-                              width: 32,
-                              height: 32,
-                              borderRadius: '50%',
-                              background: 'var(--accent-gradient)',
-                              color: '#fff',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              fontWeight: 700,
-                              fontSize: 13
-                            }}>
-                              {req.name?.charAt(0)?.toUpperCase() || 'S'}
-                            </div>
-                            <div>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                <div style={{ fontSize: 13.5, fontWeight: 650, color: 'var(--text-primary)' }}>{req.name}</div>
-                                {isFromRemoval ? (
-                                  <Pill tone="#ef4444">Removed</Pill>
-                                ) : isFromDecline ? (
-                                  <Pill tone="#64748b">Declined</Pill>
-                                ) : (
-                                  <Pill tone="#f59e0b">New Request</Pill>
-                                )}
-                              </div>
-                              <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                                {req.email} · <span style={{ fontStyle: 'italic' }}>{reasonText}</span>
-                              </div>
-                            </div>
-                          </div>
-
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <button
-                              type="button"
-                              onClick={() => handleMemberAction(req.studentId || req._id, 'approve')}
-                              style={{
-                                padding: '6px 12px',
-                                borderRadius: 10,
-                                fontSize: 12.5,
-                                fontWeight: 650,
-                                cursor: 'pointer',
-                                border: 'none',
-                                background: '#10b981',
-                                color: '#fff',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 4
-                              }}
-                            >
-                              <UserCheck size={14} /> Approve
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleMemberAction(req.studentId || req._id, 'reject')}
-                              style={ghostButton({
-                                padding: '6px 12px',
-                                fontSize: 12.5,
-                                color: '#ef4444',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 4
-                              })}
-                            >
-                              <X size={14} /> Reject
-                            </button>
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* 4. Roster Table */}
+              {/* Class Roster Header + Filter Pills */}
               <div style={{
                 display: 'flex',
                 alignItems: isMobile ? 'flex-start' : 'center',
@@ -1534,66 +1523,70 @@ export default function TeacherClassDetailPage() {
 
                 {/* Filter Pills */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  {[
-                    { id: 'all', label: `All (${allRoster.length})` },
-                    { id: 'active', label: `Active (${activeMembers.length})` },
-                    { id: 'invited', label: `Invited (${invitedMembers.length})` },
-                    { id: 'pending', label: `Pending (${pendingMembers.length})` },
-                    { id: 'removed', label: `Removed (${removedMembers.length + declinedMembers.length})` }
-                  ].map(f => (
-                    <button
-                      key={f.id}
-                      type="button"
-                      onClick={() => setPeopleFilter(f.id)}
-                      style={{
-                        padding: '4px 10px',
-                        borderRadius: 999,
-                        fontSize: 12,
-                        fontWeight: peopleFilter === f.id ? 700 : 550,
-                        border: '1px solid',
-                        borderColor: peopleFilter === f.id ? 'var(--accent)' : 'var(--border-color)',
-                        background: peopleFilter === f.id ? 'color-mix(in srgb, var(--accent) 12%, transparent)' : 'transparent',
-                        color: peopleFilter === f.id ? 'var(--accent)' : 'var(--text-secondary)',
-                        cursor: 'pointer',
-                        transition: 'all 0.15s ease'
-                      }}
-                    >
-                      {f.label}
-                    </button>
-                  ))}
+                  {filterChips.map((f) => {
+                    const isSelected = peopleFilter === f.id
+                    return (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setPeopleFilter(f.id)}
+                        style={{
+                          padding: '4px 10px',
+                          borderRadius: 999,
+                          fontSize: 12,
+                          fontWeight: isSelected ? 700 : 550,
+                          border: '1px solid',
+                          borderColor: isSelected ? 'var(--accent)' : 'var(--border-color)',
+                          background: isSelected ? 'color-mix(in srgb, var(--accent) 12%, transparent)' : 'transparent',
+                          color: isSelected ? 'var(--accent)' : 'var(--text-secondary)',
+                          cursor: 'pointer',
+                          transition: 'all 0.15s ease',
+                          whiteSpace: 'nowrap'
+                        }}
+                      >
+                        {f.label}
+                      </button>
+                    )
+                  })}
                 </div>
               </div>
 
               <div style={{ ...cardStyle(isMobile), padding: 0, overflow: 'hidden', marginBottom: 28 }}>
-                {filteredRoster.length === 0 ? (
-                  <div style={{ padding: 32 }}>
-                    <EmptyState
-                      icon={Users}
-                      title="No students found"
-                      description={peopleFilter === 'all'
-                        ? 'No students have been added to this class yet. Use the invite form above or share your class code.'
-                        : `No students match the "${peopleFilter}" filter.`}
-                    />
-                  </div>
-                ) : (
-                  <div style={{ overflowX: 'auto' }}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 13.5 }}>
-                      <thead>
-                        <tr style={{ background: 'color-mix(in srgb, var(--text-secondary) 5%, var(--bg-card))', borderBottom: '1px solid var(--border-color)' }}>
-                          <th style={{ padding: '14px 18px', fontWeight: 700, color: 'var(--text-secondary)', fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Student</th>
-                          {!isMobile && <th style={{ padding: '14px 18px', fontWeight: 700, color: 'var(--text-secondary)', fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Email</th>}
-                          <th style={{ padding: '14px 18px', fontWeight: 700, color: 'var(--text-secondary)', fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Status</th>
-                          <th style={{ padding: '14px 18px', fontWeight: 700, color: 'var(--text-secondary)', fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.05em', textAlign: 'right' }}>Actions</th>
+                <div style={{ overflowX: 'auto' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 13.5 }}>
+                    <thead>
+                      <tr style={{ background: 'color-mix(in srgb, var(--text-secondary) 5%, var(--bg-card))', borderBottom: '1px solid var(--border-color)' }}>
+                        <th style={{ padding: '14px 18px', fontWeight: 700, color: 'var(--text-secondary)', fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Student / Email</th>
+                        <th style={{ padding: '14px 18px', fontWeight: 700, color: 'var(--text-secondary)', fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Status</th>
+                        <th style={{ padding: '14px 18px', fontWeight: 700, color: 'var(--text-secondary)', fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Invited Date</th>
+                        <th style={{ padding: '14px 18px', fontWeight: 700, color: 'var(--text-secondary)', fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.05em', textAlign: 'right' }}>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {displayedRoster.length === 0 ? (
+                        <tr>
+                          <td colSpan={4} style={{ padding: '28px 18px', textAlign: 'center', color: 'var(--text-secondary)', fontSize: 13.5 }}>
+                            No students in this filter.
+                          </td>
                         </tr>
-                      </thead>
-                      <tbody>
-                        {filteredRoster.map((student) => {
-                          const status = student.status
+                      ) : (
+                        displayedRoster.map((person) => {
+                          const isFromRemoval = person.previousStatus === 'removed' || (!person.previousStatus && person.removedAt)
+                          const isFromDecline = person.previousStatus === 'declined' || person.previousStatus === 'invited'
+                          const pendingReason = isFromRemoval
+                            ? 'Previously removed'
+                            : isFromDecline
+                              ? 'Previously declined'
+                              : 'Requested to join with class code'
+
                           return (
                             <tr
-                              key={student._id}
+                              key={person._id}
                               style={{
                                 borderBottom: '1px solid var(--border-color)',
+                                background: person.rosterType === 'pending'
+                                  ? 'color-mix(in srgb, #f59e0b 4%, var(--bg-card))'
+                                  : 'transparent',
                                 transition: 'background 0.15s ease'
                               }}
                             >
@@ -1603,8 +1596,15 @@ export default function TeacherClassDetailPage() {
                                     width: 32,
                                     height: 32,
                                     borderRadius: '50%',
-                                    background: 'var(--accent-gradient)',
-                                    color: '#fff',
+                                    background: person.rosterType === 'active'
+                                      ? 'var(--accent-gradient)'
+                                      : person.rosterType === 'pending'
+                                        ? 'color-mix(in srgb, #f59e0b 20%, var(--bg-card))'
+                                        : person.rosterType === 'waiting'
+                                          ? 'color-mix(in srgb, var(--accent) 15%, var(--bg-card))'
+                                          : 'color-mix(in srgb, var(--text-secondary) 15%, var(--bg-card))',
+                                    color: person.rosterType === 'active' ? '#fff' : (person.statusTone || 'var(--text-primary)'),
+                                    border: person.rosterType === 'active' ? 'none' : '1px solid var(--border-color)',
                                     display: 'flex',
                                     alignItems: 'center',
                                     justifyContent: 'center',
@@ -1612,48 +1612,38 @@ export default function TeacherClassDetailPage() {
                                     fontSize: 13,
                                     flexShrink: 0
                                   }}>
-                                    {student.name?.charAt(0)?.toUpperCase() || 'S'}
+                                    {(person.name || person.email)?.charAt(0)?.toUpperCase() || 'S'}
                                   </div>
                                   <div style={{ minWidth: 0 }}>
-                                    <div style={{ fontWeight: 650, color: 'var(--text-primary)' }}>{student.name}</div>
-                                    {isMobile && <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>{student.email}</div>}
+                                    <div style={{ fontWeight: 650, color: 'var(--text-primary)' }}>
+                                      {person.name || person.email}
+                                    </div>
+                                    <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                                      {person.rosterType === 'pending' ? (
+                                        <>{person.email} · <span style={{ fontStyle: 'italic' }}>{pendingReason}</span></>
+                                      ) : (
+                                        person.name && person.email && person.name !== person.email ? person.email : ''
+                                      )}
+                                    </div>
                                   </div>
                                 </div>
                               </td>
 
-                              {!isMobile && (
-                                <td style={{ padding: '12px 18px', color: 'var(--text-secondary)', fontSize: 13 }}>
-                                  {student.email}
-                                </td>
-                              )}
-
                               <td style={{ padding: '12px 18px' }}>
-                                {status === 'active' ? (
-                                  <Pill tone="#10b981">Active</Pill>
-                                ) : status === 'invited' ? (
-                                  <Pill tone="#0ea5e9">Invited</Pill>
-                                ) : status === 'pending' ? (
-                                  <Pill tone="#f59e0b">
-                                    {student.previousStatus === 'declined' || student.previousStatus === 'invited'
-                                      ? 'Pending (Declined)'
-                                      : student.previousStatus === 'removed'
-                                        ? 'Pending (Removed)'
-                                        : 'Pending'}
-                                  </Pill>
-                                ) : status === 'declined' ? (
-                                  <Pill tone="#64748b">Declined</Pill>
-                                ) : (
-                                  <Pill tone="#64748b">Removed</Pill>
-                                )}
+                                <Pill tone={person.statusTone}>{person.statusLabel}</Pill>
+                              </td>
+
+                              <td style={{ padding: '12px 18px', color: 'var(--text-secondary)', fontSize: 13 }}>
+                                {formatRosterDate(person.invitedAt)}
                               </td>
 
                               <td style={{ padding: '12px 18px', textAlign: 'right' }}>
                                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                                  {status === 'active' && (
+                                  {person.rosterType === 'active' && (
                                     <>
                                       <button
                                         type="button"
-                                        onClick={() => handleViewPerformance(student)}
+                                        onClick={() => handleViewPerformance(person)}
                                         title="View detailed performance"
                                         style={ghostButton({
                                           padding: '5px 10px',
@@ -1668,7 +1658,7 @@ export default function TeacherClassDetailPage() {
                                       {!isArchived && (
                                         <button
                                           type="button"
-                                          onClick={() => setStudentToRemove(student)}
+                                          onClick={() => setStudentToRemove(person)}
                                           title="Remove student from class (retaining historical data)"
                                           style={ghostButton({
                                             padding: '5px 10px',
@@ -1685,33 +1675,15 @@ export default function TeacherClassDetailPage() {
                                     </>
                                   )}
 
-                                  {status === 'invited' && !isArchived && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleCancelInvite(student._id)}
-                                      title="Cancel invite"
-                                      style={ghostButton({
-                                        padding: '5px 10px',
-                                        fontSize: 12.5,
-                                        color: '#ef4444',
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        gap: 4
-                                      })}
-                                    >
-                                      <X size={13} /> Cancel invite
-                                    </button>
-                                  )}
-
-                                  {status === 'pending' && !isArchived && (
+                                  {person.rosterType === 'pending' && (
                                     <>
                                       <button
                                         type="button"
-                                        onClick={() => handleMemberAction(student.studentId || student._id, 'approve')}
+                                        onClick={() => handleMemberAction(person.studentId || person._id, 'approve')}
                                         style={{
                                           padding: '5px 10px',
-                                          borderRadius: 8,
-                                          fontSize: 12,
+                                          borderRadius: 10,
+                                          fontSize: 12.5,
                                           fontWeight: 650,
                                           cursor: 'pointer',
                                           border: 'none',
@@ -1722,14 +1694,14 @@ export default function TeacherClassDetailPage() {
                                           gap: 4
                                         }}
                                       >
-                                        <UserCheck size={14} /> Approve
+                                        <UserCheck size={13} /> Approve
                                       </button>
                                       <button
                                         type="button"
-                                        onClick={() => handleMemberAction(student.studentId || student._id, 'reject')}
+                                        onClick={() => handleMemberAction(person.studentId || person._id, 'reject')}
                                         style={ghostButton({
                                           padding: '5px 10px',
-                                          fontSize: 12,
+                                          fontSize: 12.5,
                                           color: '#ef4444',
                                           display: 'inline-flex',
                                           alignItems: 'center',
@@ -1741,35 +1713,57 @@ export default function TeacherClassDetailPage() {
                                     </>
                                   )}
 
-                                  {(status === 'removed' || status === 'declined') && !isArchived && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleQuickReinvite(student.email, student.name)}
-                                      title="Re-invite student to this class"
-                                      style={ghostButton({
-                                        padding: '5px 10px',
-                                        fontSize: 12.5,
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        gap: 4
-                                      })}
-                                    >
-                                      <UserPlus size={13} /> Re-invite
-                                    </button>
+                                  {(person.rosterType === 'waiting' || person.rosterType === 'not_signed_up') && (
+                                    <>
+                                      {!isArchived && (
+                                        <button
+                                          type="button"
+                                          onClick={() => handleCancelInvite(person._id)}
+                                          title="Cancel invite"
+                                          style={ghostButton({
+                                            padding: '5px 10px',
+                                            fontSize: 12.5,
+                                            color: '#ef4444',
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: 4
+                                          })}
+                                        >
+                                          <X size={13} /> Cancel invite
+                                        </button>
+                                      )}
+                                    </>
                                   )}
 
-                                  {isArchived && (
-                                    <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Read-only</span>
+                                  {person.rosterType === 'removed' && (
+                                    <>
+                                      {!isArchived && (
+                                        <button
+                                          type="button"
+                                          onClick={() => handleQuickReinvite(person.email, person.name)}
+                                          title="Re-invite student to this class"
+                                          style={ghostButton({
+                                            padding: '5px 10px',
+                                            fontSize: 12.5,
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: 4
+                                          })}
+                                        >
+                                          <UserPlus size={13} /> Re-invite
+                                        </button>
+                                      )}
+                                    </>
                                   )}
                                 </div>
                               </td>
                             </tr>
                           )
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </>
           )}

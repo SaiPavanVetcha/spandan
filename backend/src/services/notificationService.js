@@ -1,4 +1,4 @@
-import { Notification, Class, ClassMember, User } from '../models/index.js'
+import { Notification, Class, ClassMember, ClassInvite, User } from '../models/index.js'
 
 export const getStudentNotifications = async (studentId) => {
   const notifications = await Notification.find({
@@ -62,14 +62,36 @@ export const acceptNotification = async (notificationId, studentId) => {
     throw err
   }
 
+  const studentUser = await User.findById(studentId).select('email').lean()
+  const studentEmail = studentUser?.email?.toLowerCase().trim()
+
+  const invite = await ClassInvite.findOne({
+    classId: cls._id,
+    $or: [
+      { studentId },
+      ...(studentEmail ? [{ email: studentEmail }] : [])
+    ],
+    status: 'pending'
+  })
+
+  const now = new Date()
+  if (invite) {
+    invite.status = 'accepted'
+    invite.resolvedAt = now
+    invite.studentId = studentId
+    await invite.save()
+  }
+
   let member = await ClassMember.findOne({
     classId: cls._id,
     studentId
   })
 
-  const now = new Date()
+  const officialInvitedAt = invite?.invitedAt || member?.invitedAt || now
+
   if (member) {
     member.status = 'active'
+    member.invitedAt = officialInvitedAt
     member.joinedAt = member.joinedAt || now
     member.approvedAt = now
     await member.save()
@@ -78,6 +100,7 @@ export const acceptNotification = async (notificationId, studentId) => {
       classId: cls._id,
       studentId,
       status: 'active',
+      invitedAt: officialInvitedAt,
       joinedAt: now,
       approvedAt: now
     })
@@ -112,6 +135,24 @@ export const declineNotification = async (notificationId, studentId) => {
   notification.status = 'declined'
   notification.readAt = now
   await notification.save()
+
+  const studentUser = await User.findById(studentId).select('email').lean()
+  const studentEmail = studentUser?.email?.toLowerCase().trim()
+
+  const invite = await ClassInvite.findOne({
+    classId: notification.classId,
+    $or: [
+      { studentId },
+      ...(studentEmail ? [{ email: studentEmail }] : [])
+    ],
+    status: 'pending'
+  })
+
+  if (invite) {
+    invite.status = 'declined'
+    invite.resolvedAt = now
+    await invite.save()
+  }
 
   const member = await ClassMember.findOne({
     classId: notification.classId,

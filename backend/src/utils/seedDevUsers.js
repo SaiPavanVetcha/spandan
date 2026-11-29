@@ -42,7 +42,7 @@ async function seedDevUsers() {
       },
       {
         name: 'Student Member',
-        email: 'student@spandan.edu',
+        email: 'unknown1@spandan.edu',
         password: hashedPassword,
         role: 'student',
         teacherApprovalStatus: 'approved',

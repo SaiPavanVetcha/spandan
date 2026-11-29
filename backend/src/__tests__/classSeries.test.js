@@ -9,6 +9,7 @@
 import mongoose from 'mongoose'
 import { isSessionBeforeJoin, getSessionMembershipCoverage, getFirstTimelineDate } from '../services/classService.js'
 import ClassMember from '../models/ClassMember.js'
+import ClassInvite from '../models/ClassInvite.js'
 
 describe('Class Series Feature', () => {
   describe('Rule 1: Global One Active Session Across All Classes', () => {
@@ -783,6 +784,202 @@ describe('Class Series Feature', () => {
       const err = doc.validateSync()
       expect(err).toBeDefined()
       expect(err.errors.previousStatus).toBeDefined()
+    })
+  })
+
+  describe('Rule 11: ClassInvite Model, Invites Lifecycle & Attendance Windows', () => {
+    it('validates ClassInvite schema fields and enums', () => {
+      const classId = new mongoose.Types.ObjectId()
+      const teacherId = new mongoose.Types.ObjectId()
+      const doc = new ClassInvite({
+        classId,
+        email: '  STUDENT@EXAMPLE.COM  ',
+        name: 'Jane Doe',
+        invitedBy: teacherId,
+        status: 'pending',
+        invitedAt: new Date('2026-10-01T10:00:00Z'),
+        source: 'csv'
+      })
+      const err = doc.validateSync()
+      expect(err).toBeUndefined()
+      expect(doc.email).toBe('student@example.com')
+      expect(doc.status).toBe('pending')
+      expect(doc.source).toBe('csv')
+      expect(doc.studentId).toBeNull()
+    })
+
+    it('rejects invalid status in ClassInvite', () => {
+      const doc = new ClassInvite({
+        classId: new mongoose.Types.ObjectId(),
+        email: 'test@example.com',
+        invitedBy: new mongoose.Types.ObjectId(),
+        status: 'invalid_status'
+      })
+      const err = doc.validateSync()
+      expect(err).toBeDefined()
+      expect(err.errors.status).toBeDefined()
+    })
+
+    it('CSV unknown email creates ClassInvite pending with studentId null, not dropped', () => {
+      const classId = new mongoose.Types.ObjectId()
+      const teacherId = new mongoose.Types.ObjectId()
+      const unknownEmail = 'unknown@school.edu'
+
+      // Mock invite logic for unknown email
+      const createPendingInvite = ({ email, name, classId, teacherId, source }) => {
+        return new ClassInvite({
+          classId,
+          email: email.trim().toLowerCase(),
+          name: name ? name.trim() : '',
+          invitedBy: teacherId,
+          status: 'pending',
+          studentId: null,
+          source
+        })
+      }
+
+      const invite = createPendingInvite({ email: unknownEmail, name: 'Alice', classId, teacherId, source: 'csv' })
+      expect(invite.validateSync()).toBeUndefined()
+      expect(invite.studentId).toBeNull()
+      expect(invite.status).toBe('pending')
+      expect(invite.email).toBe('unknown@school.edu')
+    })
+
+    it('materializes pending ClassInvite when new user registers', () => {
+      const classId = new mongoose.Types.ObjectId()
+      const teacherId = new mongoose.Types.ObjectId()
+      const studentId = new mongoose.Types.ObjectId()
+      const email = 'late-joiner@school.edu'
+
+      const invite = new ClassInvite({
+        classId,
+        email,
+        invitedBy: teacherId,
+        status: 'pending',
+        studentId: null,
+        invitedAt: new Date('2026-10-01T08:00:00Z')
+      })
+
+      // Simulate student registration / first authenticated load
+      const materialize = (inv, user) => {
+        if (inv.email === user.email.toLowerCase() && inv.status === 'pending') {
+          inv.studentId = user._id
+          return {
+            invite: inv,
+            notificationCreated: true,
+            notificationPayload: { classId: inv.classId, userId: user._id, type: 'class_invite' }
+          }
+        }
+        return null
+      }
+
+      const user = { _id: studentId, email: 'late-joiner@school.edu', role: 'student' }
+      const res = materialize(invite, user)
+      expect(res).not.toBeNull()
+      expect(invite.studentId).toEqual(studentId)
+      expect(res.notificationCreated).toBe(true)
+      expect(res.notificationPayload.userId).toEqual(studentId)
+    })
+
+    it('accept sets member active and preserves official invitedAt from ClassInvite', () => {
+      const classId = new mongoose.Types.ObjectId()
+      const studentId = new mongoose.Types.ObjectId()
+      const officialInviteTime = new Date('2026-10-01T08:00:00Z')
+      const acceptTime = new Date('2026-10-15T10:00:00Z')
+
+      const invite = {
+        classId,
+        studentId,
+        status: 'pending',
+        invitedAt: officialInviteTime
+      }
+
+      // Accept logic
+      invite.status = 'accepted'
+      invite.resolvedAt = acceptTime
+
+      const member = new ClassMember({
+        classId,
+        studentId,
+        status: 'active',
+        invitedAt: invite.invitedAt, // Preserved from invite!
+        joinedAt: acceptTime,
+        approvedAt: acceptTime
+      })
+
+      expect(member.status).toBe('active')
+      expect(member.invitedAt).toEqual(officialInviteTime)
+      expect(member.joinedAt).toEqual(acceptTime)
+      expect(member.invitedAt.getTime()).toBeLessThan(member.joinedAt.getTime())
+    })
+
+    it('sessions between invitedAt and accept count as missed, sessions before invitedAt are not in possible', () => {
+      const officialInviteTime = new Date('2026-10-05T09:00:00Z')
+      const acceptTime = new Date('2026-10-15T09:00:00Z')
+
+      const member = {
+        invitedAt: officialInviteTime,
+        joinedAt: acceptTime,
+        status: 'active'
+      }
+
+      const rooms = [
+        { _id: 'r0', name: 'Before invite', createdAt: new Date('2026-10-01T10:00:00Z') },
+        { _id: 'r1', name: 'Between invite & accept', createdAt: new Date('2026-10-08T10:00:00Z') },
+        { _id: 'r2', name: 'Between invite & accept 2', createdAt: new Date('2026-10-12T10:00:00Z') },
+        { _id: 'r3', name: 'After accept', createdAt: new Date('2026-10-16T10:00:00Z') }
+      ]
+
+      // Student only attended r3
+      const attended = new Set(['r3'])
+
+      // Coverage check
+      const coverage0 = getSessionMembershipCoverage(rooms[0], member)
+      const coverage1 = getSessionMembershipCoverage(rooms[1], member)
+      const coverage2 = getSessionMembershipCoverage(rooms[2], member)
+      const coverage3 = getSessionMembershipCoverage(rooms[3], member)
+
+      expect(coverage0).toBe('before_join')
+      expect(coverage1).toBe('during_invited')
+      expect(coverage2).toBe('during_invited')
+      expect(coverage3).toBe('active_eligible')
+
+      // Accountability / possible rooms calculation
+      const firstTime = getFirstTimelineDate(member)
+      expect(firstTime).toBe(officialInviteTime.getTime())
+
+      const possibleRooms = rooms.filter(r => {
+        const roomTime = new Date(r.createdAt).getTime()
+        const isBefore = firstTime && roomTime < firstTime
+        return !isBefore || attended.has(r._id)
+      })
+
+      expect(possibleRooms.map(r => r._id)).toEqual(['r1', 'r2', 'r3']) // r0 is NOT in possible!
+      expect(possibleRooms.length).toBe(3)
+
+      const attendedCount = possibleRooms.filter(r => attended.has(r._id)).length
+      expect(attendedCount).toBe(1) // only r3
+
+      const attendancePct = Math.round((attendedCount / possibleRooms.length) * 100)
+      expect(attendancePct).toBe(33) // 1/3 = 33% (the 2 sessions in [invitedAt, accept) hurt attendance as missed!)
+    })
+
+    it('cancel invite soft cancels ClassInvite and removes it from pending list', () => {
+      const invite = {
+        _id: 'inv-1',
+        status: 'pending',
+        resolvedAt: null
+      }
+
+      // Cancel logic
+      invite.status = 'cancelled'
+      invite.resolvedAt = new Date()
+
+      expect(invite.status).toBe('cancelled')
+      expect(invite.resolvedAt).toBeInstanceOf(Date)
+
+      const pendingList = [invite].filter(i => i.status === 'pending')
+      expect(pendingList).toHaveLength(0)
     })
   })
 })

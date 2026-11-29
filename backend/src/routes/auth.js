@@ -7,6 +7,7 @@ import { validate, sendOtpSchema, verifyRegistrationSchema, loginSchema } from '
 import { requestRegistrationOtp, verifyRegistrationOtp } from '../services/otpService.js'
 import { authenticate, authenticateAllowPendingTerms, invalidateUserCache } from '../middleware/auth.js'
 import { TERMS_VERSION } from '../config/terms.js'
+import { materializeStudentPendingInvites } from '../services/classService.js'
 import User from '../models/User.js'
 import {
   isGoogleOAuthConfigured,
@@ -64,6 +65,10 @@ router.post('/register/verify', validate(verifyRegistrationSchema), async (req, 
       })
     }
 
+    if (user.role === 'student') {
+      await materializeStudentPendingInvites(user).catch(() => {})
+    }
+
     const token = generateToken(user._id)
     res.status(201).json({
       message: 'Registration successful',
@@ -94,6 +99,10 @@ router.post('/login', validate(loginSchema), async (req, res) => {
       return res.status(403).json({ error: message, code: 'TEACHER_NOT_APPROVED', status: user.teacherApprovalStatus })
     }
 
+    if (user.role === 'student') {
+      await materializeStudentPendingInvites(user).catch(() => {})
+    }
+
     const token = generateToken(user._id)
 
     res.json({
@@ -118,6 +127,9 @@ router.put('/role', authenticate, (req, res) => {
 // Get current user
 router.get('/me', authenticateAllowPendingTerms, async (req, res) => {
   try {
+    if (req.user?.role === 'student') {
+      await materializeStudentPendingInvites(req.user).catch(() => {})
+    }
     res.json({ user: req.user })
   } catch (error) {
     res.status(500).json({ error: error.message })
@@ -331,6 +343,10 @@ router.get('/google/callback', async (req, res) => {
       return res.redirect(`${base}#status=pending_teacher`)
     }
 
+    if (user.role === 'student') {
+      await materializeStudentPendingInvites(user).catch(() => {})
+    }
+
     const token = generateToken(user._id)
     console.log(`Google sign-in: ${user.email} (${user.role})`)
     return res.redirect(`${base}#token=${encodeURIComponent(token)}`)
@@ -371,6 +387,10 @@ router.post('/google/complete', async (req, res) => {
     // A new teacher is created pending admin approval and gets NO token.
     if (user.role === 'teacher' && user.teacherApprovalStatus !== 'approved') {
       return res.status(202).json({ status: 'pending_teacher' })
+    }
+
+    if (user.role === 'student') {
+      await materializeStudentPendingInvites(user).catch(() => {})
     }
 
     const token = generateToken(user._id)
