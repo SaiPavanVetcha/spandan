@@ -295,6 +295,13 @@ router.post('/:id/invites', authenticate, authorize('teacher'), requireApprovedT
       name
     })
 
+    if (result.status === 'already_member') {
+      return res.status(400).json({ error: result.message || 'Student is already an active member of this class' })
+    }
+    if (result.status === 'invalid' || result.status === 'not_student') {
+      return res.status(400).json({ error: result.message || 'Cannot invite user to class' })
+    }
+
     const io = req.app.get('io')
     if (io) {
       if (result.student?._id) {

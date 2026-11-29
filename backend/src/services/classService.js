@@ -496,11 +496,20 @@ export const getSessionMembershipCoverage = (room, member) => {
     const removedTime = new Date(member.removedAt).getTime()
     if (!isNaN(removedTime) && roomCreatedTime >= removedTime) {
       const approvedTime = member.approvedAt ? new Date(member.approvedAt).getTime() : 0
+      const invitedTime = member.invitedAt ? new Date(member.invitedAt).getTime() : 0
       const isReactivated = member.status === 'active' && approvedTime > removedTime
 
       if (!isReactivated) {
+        // If re-invited after removal, sessions created on or after re-invite time count as during_invited
+        if (invitedTime > removedTime && roomCreatedTime >= invitedTime) {
+          return 'during_invited'
+        }
         return 'during_removal'
       } else if (roomCreatedTime < approvedTime) {
+        // Between removedAt and approvedAt
+        if (invitedTime > removedTime && roomCreatedTime >= invitedTime) {
+          return 'during_invited'
+        }
         return 'during_removal'
       }
     }
@@ -513,8 +522,12 @@ export const getSessionMembershipCoverage = (room, member) => {
       : (member.invitedAt ? new Date(member.invitedAt).getTime() : 0)
     if (declinedTime && roomCreatedTime >= declinedTime) {
       const approvedTime = member.approvedAt ? new Date(member.approvedAt).getTime() : 0
+      const invitedTime = member.invitedAt ? new Date(member.invitedAt).getTime() : 0
       const isReactivated = member.status === 'active' && approvedTime > declinedTime
       if (!isReactivated || roomCreatedTime < approvedTime) {
+        if (invitedTime > declinedTime && roomCreatedTime >= invitedTime) {
+          return 'during_invited'
+        }
         return 'during_declined'
       }
     }
@@ -695,9 +708,9 @@ export const getClassMembersWithPerformance = async (classId, teacherId) => {
   return {
     active: activeMembers,
     invited: invitedList,
-    pending: enriched.filter(m => m.status === 'pending'),
-    declined: enriched.filter(m => m.status === 'declined'),
-    removed: enriched.filter(m => m.status === 'removed'),
+    pending: enriched.filter(m => m.status === 'pending' && !inviteStudentIds.has(String(m.studentId))),
+    declined: enriched.filter(m => m.status === 'declined' && !inviteStudentIds.has(String(m.studentId))),
+    removed: enriched.filter(m => m.status === 'removed' && !inviteStudentIds.has(String(m.studentId))),
     totalClassSessions,
     avgAttendance
   }
@@ -1040,8 +1053,9 @@ export const inviteStudentToClass = async ({ classId, teacherId, email, name, so
     return { status: 'not_student', email: normalizedEmail, message: 'User is registered as an instructor/admin, not a student' }
   }
 
+  let existingMember = null
   if (student) {
-    const existingMember = await ClassMember.findOne({ classId: cls._id, studentId: student._id })
+    existingMember = await ClassMember.findOne({ classId: cls._id, studentId: student._id })
     if (existingMember && existingMember.status === 'active') {
       return { status: 'already_member', email: normalizedEmail, student, member: existingMember, message: 'Student is already an active member of this class' }
     }
@@ -1051,17 +1065,23 @@ export const inviteStudentToClass = async ({ classId, teacherId, email, name, so
   const now = new Date()
 
   if (invite) {
-    if (invite.status === 'accepted') {
+    if (invite.status === 'accepted' && existingMember && existingMember.status === 'active') {
       return { status: 'already_member', email: normalizedEmail, student, invite, message: 'Student has already accepted an invite to this class' }
     }
-    const wasReinvited = invite.status === 'cancelled' || invite.status === 'declined'
+    const wasReinvited = invite.status === 'cancelled' || invite.status === 'declined' || invite.status === 'accepted' || (existingMember && existingMember.status !== 'active')
     invite.status = 'pending'
     invite.invitedAt = now
     invite.resolvedAt = null
+    invite.invitedBy = teacherId
     invite.source = source || invite.source
     if (name && name.trim()) invite.name = name.trim()
     if (student) invite.studentId = student._id
     await invite.save()
+
+    if (existingMember) {
+      existingMember.invitedAt = now
+      await existingMember.save()
+    }
 
     if (student) {
       await Notification.findOneAndUpdate(
@@ -1079,7 +1099,7 @@ export const inviteStudentToClass = async ({ classId, teacherId, email, name, so
     return {
       status: 'invited',
       reinvited: wasReinvited,
-      alreadyInvited: !wasReinvited,
+      alreadyInvited: !wasReinvited && invite.status === 'pending',
       email: normalizedEmail,
       student,
       invite,
@@ -1099,6 +1119,11 @@ export const inviteStudentToClass = async ({ classId, teacherId, email, name, so
     source: source || 'manual'
   })
   await invite.save()
+
+  if (existingMember) {
+    existingMember.invitedAt = now
+    await existingMember.save()
+  }
 
   if (student) {
     await Notification.create({

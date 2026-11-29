@@ -981,5 +981,78 @@ describe('Class Series Feature', () => {
       const pendingList = [invite].filter(i => i.status === 'pending')
       expect(pendingList).toHaveLength(0)
     })
+
+    it('re-invite removed student upserts pending ClassInvite, keeps member inactive until accept, then reactivates same member', () => {
+      const classId = new mongoose.Types.ObjectId()
+      const studentId = new mongoose.Types.ObjectId()
+      const memberId = new mongoose.Types.ObjectId()
+      const initialJoined = new Date('2026-09-01T08:00:00Z')
+      const removedTime = new Date('2026-10-01T08:00:00Z')
+      const reinviteTime = new Date('2026-10-10T10:00:00Z')
+      const acceptTime = new Date('2026-10-15T12:00:00Z')
+
+      // Existing member in removed state
+      const member = {
+        _id: memberId,
+        classId,
+        studentId,
+        status: 'removed',
+        joinedAt: initialJoined,
+        removedAt: removedTime,
+        invitedAt: null
+      }
+
+      // Previous invite accepted in the past
+      const existingInvite = {
+        _id: new mongoose.Types.ObjectId(),
+        classId,
+        studentId,
+        email: 'student@example.com',
+        status: 'accepted',
+        invitedAt: new Date('2026-08-25T08:00:00Z'),
+        resolvedAt: initialJoined
+      }
+
+      // 1. Re-invite action: updates invite to pending with new invitedAt
+      existingInvite.status = 'pending'
+      existingInvite.invitedAt = reinviteTime
+      existingInvite.resolvedAt = null
+      member.invitedAt = reinviteTime
+
+      expect(existingInvite.status).toBe('pending')
+      expect(existingInvite.invitedAt).toEqual(reinviteTime)
+      expect(existingInvite.resolvedAt).toBeNull()
+      // Member remains removed/inactive until they accept
+      expect(member.status).toBe('removed')
+      expect(member._id).toEqual(memberId)
+
+      // Coverage check during the gap vs after re-invite
+      const roomDuringRemoval = { _id: 'r_gap', createdAt: new Date('2026-10-05T10:00:00Z') }
+      const roomAfterReinvite = { _id: 'r_reinv', createdAt: new Date('2026-10-12T10:00:00Z') }
+
+      expect(getSessionMembershipCoverage(roomDuringRemoval, member)).toBe('during_removal')
+      expect(getSessionMembershipCoverage(roomAfterReinvite, member)).toBe('during_invited')
+
+      // 2. Student accepts the re-invite notification
+      existingInvite.status = 'accepted'
+      existingInvite.resolvedAt = acceptTime
+
+      member.status = 'active'
+      member.invitedAt = existingInvite.invitedAt
+      member.approvedAt = acceptTime
+
+      // Must be the same member document
+      expect(member._id).toEqual(memberId)
+      expect(member.status).toBe('active')
+      expect(member.invitedAt).toEqual(reinviteTime)
+      expect(member.approvedAt).toEqual(acceptTime)
+      expect(member.joinedAt).toEqual(initialJoined)
+
+      // Post-accept coverage
+      const roomPostAccept = { _id: 'r_post', createdAt: new Date('2026-10-16T10:00:00Z') }
+      expect(getSessionMembershipCoverage(roomDuringRemoval, member)).toBe('during_removal')
+      expect(getSessionMembershipCoverage(roomAfterReinvite, member)).toBe('during_invited')
+      expect(getSessionMembershipCoverage(roomPostAccept, member)).toBe('active_eligible')
+    })
   })
 })

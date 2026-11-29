@@ -104,6 +104,7 @@ export default function TeacherClassDetailPage() {
   const [lastImportResult, setLastImportResult] = useState(null)
   const [peopleFilter, setPeopleFilter] = useState('all')
   const [successMsg, setSuccessMsg] = useState(null)
+  const [reinvitingEmail, setReinvitingEmail] = useState(null)
 
   const handleDownloadTemplate = () => {
     const csvContent = 'name,email\nJane Doe,jane@school.edu\nJohn Smith,john@school.edu\n'
@@ -223,12 +224,22 @@ export default function TeacherClassDetailPage() {
   }
 
   const handleQuickReinvite = async (email, name) => {
+    if (!email) return
+    setReinvitingEmail(email)
+    setError(null)
+    setSuccessMsg(null)
     try {
-      await classApi.invite(classId, { email, name })
+      const res = await classApi.invite(classId, { email, name })
+      if (res && res.status === 'already_member') {
+        throw new Error(res.message || 'Student is already an active member of this class')
+      }
       setSuccessMsg(`Re-invited ${email}`)
-      fetchClassDetails()
+      await fetchClassDetails()
+      setPeopleFilter('invited')
     } catch (err) {
       setError(err.message || 'Failed to re-invite student')
+    } finally {
+      setReinvitingEmail(null)
     }
   }
 
@@ -1741,16 +1752,19 @@ export default function TeacherClassDetailPage() {
                                         <button
                                           type="button"
                                           onClick={() => handleQuickReinvite(person.email, person.name)}
+                                          disabled={reinvitingEmail === person.email}
                                           title="Re-invite student to this class"
                                           style={ghostButton({
                                             padding: '5px 10px',
                                             fontSize: 12.5,
                                             display: 'inline-flex',
                                             alignItems: 'center',
-                                            gap: 4
+                                            gap: 4,
+                                            opacity: reinvitingEmail === person.email ? 0.6 : 1,
+                                            cursor: reinvitingEmail === person.email ? 'not-allowed' : 'pointer'
                                           })}
                                         >
-                                          <UserPlus size={13} /> Re-invite
+                                          <UserPlus size={13} /> {reinvitingEmail === person.email ? 'Re-inviting...' : 'Re-invite'}
                                         </button>
                                       )}
                                     </>
