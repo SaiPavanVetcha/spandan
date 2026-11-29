@@ -1,4 +1,5 @@
 import { Notification, Class, ClassMember, ClassInvite, User } from '../models/index.js'
+import { getStudentClasses } from './classService.js'
 
 export const getStudentNotifications = async (studentId) => {
   const notifications = await Notification.find({
@@ -110,11 +111,14 @@ export const acceptNotification = async (notificationId, studentId) => {
   notification.readAt = now
   await notification.save()
 
+  const updatedClasses = await getStudentClasses(studentId).catch(() => [])
+
   return {
     success: true,
     message: 'Class invite accepted successfully',
     class: cls,
-    member
+    member,
+    classes: updatedClasses
   }
 }
 

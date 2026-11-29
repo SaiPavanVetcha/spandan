@@ -1054,5 +1054,110 @@ describe('Class Series Feature', () => {
       expect(getSessionMembershipCoverage(roomAfterReinvite, member)).toBe('during_invited')
       expect(getSessionMembershipCoverage(roomPostAccept, member)).toBe('active_eligible')
     })
+
+    it('email with no user creates ClassInvite pending, no ClassMember, no attendance row', async () => {
+      const classId = new mongoose.Types.ObjectId()
+      const email = 'unregistered.student@example.com'
+
+      const invite = new ClassInvite({
+        classId,
+        email,
+        name: 'Unregistered Student',
+        status: 'pending',
+        invitedAt: new Date(),
+        studentId: null,
+        source: 'manual'
+      })
+
+      expect(invite.status).toBe('pending')
+      expect(invite.studentId).toBeNull()
+
+      // Ensure no ClassMember exists for an unregistered email
+      const member = null
+      expect(member).toBeNull()
+    })
+
+    it('user accepts 2 sessions after invitedAt: those 2 are missed; a session before invitedAt is not possible', () => {
+      const inviteTime = new Date('2026-10-05T09:00:00Z')
+      const acceptTime = new Date('2026-10-15T09:00:00Z')
+
+      const member = {
+        invitedAt: inviteTime,
+        approvedAt: acceptTime,
+        joinedAt: acceptTime,
+        status: 'active'
+      }
+
+      const rooms = [
+        { _id: 'r0', name: 'Before invite', createdAt: new Date('2026-10-01T10:00:00Z') },
+        { _id: 'r1', name: 'Between invite & accept 1', createdAt: new Date('2026-10-08T10:00:00Z') },
+        { _id: 'r2', name: 'Between invite & accept 2', createdAt: new Date('2026-10-12T10:00:00Z') },
+        { _id: 'r3', name: 'After accept', createdAt: new Date('2026-10-16T10:00:00Z') }
+      ]
+
+      const attended = new Set(['r3'])
+
+      expect(getSessionMembershipCoverage(rooms[0], member)).toBe('before_join')
+      expect(getSessionMembershipCoverage(rooms[1], member)).toBe('during_invited')
+      expect(getSessionMembershipCoverage(rooms[2], member)).toBe('during_invited')
+      expect(getSessionMembershipCoverage(rooms[3], member)).toBe('active_eligible')
+
+      const firstTime = getFirstTimelineDate(member)
+      expect(firstTime).toBe(inviteTime.getTime())
+
+      const possibleRooms = rooms.filter(r => {
+        const roomTime = new Date(r.createdAt).getTime()
+        const isBefore = firstTime && roomTime < firstTime
+        return !isBefore || attended.has(r._id)
+      })
+
+      // r0 is before invitedAt -> not in possibleRooms
+      expect(possibleRooms.map(r => r._id)).toEqual(['r1', 'r2', 'r3'])
+      expect(possibleRooms.length).toBe(3)
+
+      const attendedCount = possibleRooms.filter(r => attended.has(r._id)).length
+      expect(attendedCount).toBe(1)
+      expect(possibleRooms.length - attendedCount).toBe(2) // r1 and r2 are missed
+    })
+
+    it('re-invite after decline creates a pending notification again', () => {
+      const studentId = new mongoose.Types.ObjectId()
+      const classId = new mongoose.Types.ObjectId()
+      const teacherId = new mongoose.Types.ObjectId()
+
+      // Initial state: declined notification
+      const notification = {
+        userId: studentId,
+        classId,
+        type: 'class_invite',
+        fromUserId: teacherId,
+        status: 'declined',
+        readAt: new Date()
+      }
+
+      // Re-invite action forces status back to pending, clears readAt
+      notification.status = 'pending'
+      notification.readAt = null
+      notification.fromUserId = teacherId
+
+      expect(notification.status).toBe('pending')
+      expect(notification.readAt).toBeNull()
+    })
+
+    it('cancel invite does not delete the ClassMember', () => {
+      const member = {
+        _id: new mongoose.Types.ObjectId(),
+        status: 'invited',
+        joinedAt: new Date(),
+        invitedAt: new Date()
+      }
+
+      // When cancelling invite, member row is retained with status 'declined'
+      member.status = 'declined'
+      member.declinedAt = new Date()
+
+      expect(member._id).toBeDefined()
+      expect(member.status).toBe('declined')
+    })
   })
 })

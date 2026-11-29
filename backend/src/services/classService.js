@@ -464,15 +464,15 @@ export const getFirstTimelineDate = (member) => {
   const times = []
   if (member.invitedAt) {
     const t = new Date(member.invitedAt).getTime()
-    if (!isNaN(t)) times.push(t)
+    if (!isNaN(t) && t > 0) times.push(t)
   }
   if (member.joinedAt) {
     const t = new Date(member.joinedAt).getTime()
-    if (!isNaN(t)) times.push(t)
+    if (!isNaN(t) && t > 0) times.push(t)
   }
-  if (member.createdAt) {
+  if (member.createdAt && !member.joinedAt && !member.invitedAt) {
     const t = new Date(member.createdAt).getTime()
-    if (!isNaN(t)) times.push(t)
+    if (!isNaN(t) && t > 0) times.push(t)
   }
   return times.length > 0 ? Math.min(...times) : 0
 }
@@ -539,9 +539,15 @@ export const getSessionMembershipCoverage = (room, member) => {
   }
   if (member.invitedAt) {
     const invitedTime = new Date(member.invitedAt).getTime()
-    const joinedTime = member.joinedAt ? new Date(member.joinedAt).getTime() : (member.approvedAt ? new Date(member.approvedAt).getTime() : 0)
-    if (!isNaN(invitedTime) && roomCreatedTime >= invitedTime && joinedTime && roomCreatedTime < joinedTime) {
-      return 'during_invited'
+    const activeStartTime = member.approvedAt
+      ? new Date(member.approvedAt).getTime()
+      : (member.joinedAt ? new Date(member.joinedAt).getTime() : 0)
+    if (!isNaN(invitedTime) && roomCreatedTime >= invitedTime) {
+      if (activeStartTime && roomCreatedTime < activeStartTime) {
+        return 'during_invited'
+      } else if (!activeStartTime && member.status !== 'active') {
+        return 'during_invited'
+      }
     }
   }
 
@@ -1085,12 +1091,14 @@ export const inviteStudentToClass = async ({ classId, teacherId, email, name, so
 
     if (student) {
       await Notification.findOneAndUpdate(
-        { userId: student._id, classId: cls._id },
+        { userId: student._id, classId: cls._id, type: 'class_invite' },
         {
-          status: 'pending',
-          readAt: null,
-          fromUserId: teacherId,
-          payload: { className: cls.name, classCode: cls.code, teacherName: teacher?.name || 'Instructor' }
+          $set: {
+            fromUserId: teacherId,
+            status: 'pending',
+            readAt: null,
+            payload: { className: cls.name, classCode: cls.code, teacherName: teacher?.name || 'Instructor' }
+          }
         },
         { upsert: true, new: true }
       )
@@ -1126,14 +1134,18 @@ export const inviteStudentToClass = async ({ classId, teacherId, email, name, so
   }
 
   if (student) {
-    await Notification.create({
-      userId: student._id,
-      type: 'class_invite',
-      classId: cls._id,
-      fromUserId: teacherId,
-      status: 'pending',
-      payload: { className: cls.name, classCode: cls.code, teacherName: teacher?.name || 'Instructor' }
-    })
+    await Notification.findOneAndUpdate(
+      { userId: student._id, classId: cls._id, type: 'class_invite' },
+      {
+        $set: {
+          fromUserId: teacherId,
+          status: 'pending',
+          readAt: null,
+          payload: { className: cls.name, classCode: cls.code, teacherName: teacher?.name || 'Instructor' }
+        }
+      },
+      { upsert: true, new: true }
+    )
   }
 
   return {
@@ -1267,12 +1279,9 @@ export const cancelClassInvite = async ({ classId, teacherId, memberId, inviteId
     if (invite.studentId) {
       const member = await ClassMember.findOne({ classId, studentId: invite.studentId })
       if (member && member.status === 'invited') {
-        if (!member.joinedAt) {
-          await ClassMember.deleteOne({ _id: member._id })
-        } else {
-          member.status = 'declined'
-          await member.save()
-        }
+        member.status = 'declined'
+        member.declinedAt = new Date()
+        await member.save()
       }
     }
 
@@ -1288,12 +1297,9 @@ export const cancelClassInvite = async ({ classId, teacherId, memberId, inviteId
         { status: 'declined', readAt: new Date() }
       )
     }
-    if (!member.joinedAt) {
-      await ClassMember.deleteOne({ _id: member._id })
-    } else {
-      member.status = 'declined'
-      await member.save()
-    }
+    member.status = 'declined'
+    member.declinedAt = new Date()
+    await member.save()
     return { success: true, message: 'Invite cancelled successfully' }
   }
 
@@ -1324,7 +1330,7 @@ export const materializeStudentPendingInvites = async (user) => {
     const notif = await Notification.findOneAndUpdate(
       { userId: user._id, classId: cls._id, type: 'class_invite' },
       {
-        $setOnInsert: {
+        $set: {
           fromUserId: invite.invitedBy,
           status: 'pending',
           readAt: null,
